@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en" data-bs-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Local Media Transcription</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-body-secondary">
+    <div class="container py-5">
+      <div class="row justify-content-center mb-3">
+        <div class="col-md-8 d-flex justify-content-end">
+          <div class="form-check form-switch">
+            <input
+              class="form-check-input"
+              type="checkbox"
+              role="switch"
+              id="themeToggle"
+              checked
+            />
+            <label
+              class="form-check-label user-select-none"
+              for="themeToggle"
+              id="themeLabel"
+              >Dark Mode</label
+            >
+          </div>
+        </div>
+      </div>
+
+      <div class="row justify-content-center">
+        <div class="col-md-8">
+          <div class="card shadow border-0">
+            <div class="card-header py-3">
+              <h4 class="mb-0">Audio & Video to Text Transcription</h4>
+            </div>
+            <div class="card-body p-4">
+              <form id="uploadForm" class="mb-4">
+                <div class="mb-3">
+                  <label for="mediaFile" class="form-label fw-semibold"
+                    >Select Media File</label
+                  >
+                  <input
+                    class="form-control"
+                    type="file"
+                    id="mediaFile"
+                    name="audio_file"
+                    accept=".wav,.mp3,.ogg,.flac,.m4a,.aac,.wma,.mp4,.mkv,.avi,.mov,.webm"
+                    required
+                  />
+                  <div class="form-text">
+                    Audio: WAV, MP3, OGG, FLAC, M4A, AAC, WMA <br />
+                    Video: MP4, MKV, AVI, MOV, WEBM
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  class="btn btn-primary w-100 py-2"
+                  id="submitBtn"
+                >
+                  <span
+                    class="spinner-border spinner-border-sm d-none me-2"
+                    id="loadingSpinner"
+                    role="status"
+                    aria-hidden="true"
+                  ></span>
+                  <span id="btnText">Transcribe Locally</span>
+                </button>
+              </form>
+
+              <div id="statusAlert" class="alert d-none" role="alert"></div>
+
+              <div class="mb-3">
+                <label for="resultText" class="form-label fw-semibold"
+                  >Result</label
+                >
+                <textarea
+                  class="form-control"
+                  id="resultText"
+                  rows="10"
+                  readonly
+                ></textarea>
+              </div>
+
+              <div id="downloadGroup" class="d-none mt-3">
+                <button
+                  id="btnDownloadTxt"
+                  class="btn btn-outline-secondary me-2"
+                >
+                  Download .TXT
+                </button>
+                <button id="btnDownloadJson" class="btn btn-outline-secondary">
+                  Download .JSON
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // --- Theme Toggle Logic ---
+      const themeToggle = document.getElementById("themeToggle");
+      const themeLabel = document.getElementById("themeLabel");
+      const htmlElement = document.documentElement;
+
+      themeToggle.addEventListener("change", () => {
+        if (themeToggle.checked) {
+          htmlElement.setAttribute("data-bs-theme", "dark");
+          themeLabel.textContent = "Dark Mode";
+        } else {
+          htmlElement.setAttribute("data-bs-theme", "light");
+          themeLabel.textContent = "Light Mode";
+        }
+      });
+
+      // --- Transcription Logic ---
+      const form = document.getElementById("uploadForm");
+      const submitBtn = document.getElementById("submitBtn");
+      const loadingSpinner = document.getElementById("loadingSpinner");
+      const btnText = document.getElementById("btnText");
+      const statusAlert = document.getElementById("statusAlert");
+      const resultArea = document.getElementById("resultText");
+      const downloadGroup = document.getElementById("downloadGroup");
+
+      let currentTextData = "";
+      let currentJsonData = null;
+      let baseFileName = "transcription";
+
+      function setAlert(message, type) {
+        statusAlert.textContent = message;
+        statusAlert.className = `alert alert-${type}`;
+        statusAlert.classList.remove("d-none");
+      }
+
+      function toggleLoading(isLoading) {
+        submitBtn.disabled = isLoading;
+        if (isLoading) {
+          loadingSpinner.classList.remove("d-none");
+          btnText.textContent = "Extracting and Processing...";
+          statusAlert.classList.add("d-none");
+          downloadGroup.classList.add("d-none");
+        } else {
+          loadingSpinner.classList.add("d-none");
+          btnText.textContent = "Transcribe Locally";
+        }
+      }
+
+      function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      document
+        .getElementById("btnDownloadTxt")
+        .addEventListener("click", () => {
+          if (!currentTextData) return;
+          const blob = new Blob([currentTextData], { type: "text/plain" });
+          triggerDownload(blob, `${baseFileName}.txt`);
+        });
+
+      document
+        .getElementById("btnDownloadJson")
+        .addEventListener("click", () => {
+          if (!currentJsonData) return;
+          const blob = new Blob([JSON.stringify(currentJsonData, null, 2)], {
+            type: "application/json",
+          });
+          triggerDownload(blob, `${baseFileName}.json`);
+        });
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const fileInput = document.getElementById("mediaFile");
+        if (fileInput.files.length === 0) return;
+
+        const file = fileInput.files[0];
+
+        const maxSizeBytes = 500 * 1024 * 1024;
+        if (file.size > maxSizeBytes) {
+          setAlert(
+            "File is too large! Please upload a file smaller than 500MB.",
+            "danger",
+          );
+          return;
+        }
+
+        const originalName = file.name;
+        const lastDotIndex = originalName.lastIndexOf(".");
+
+        if (lastDotIndex !== -1) {
+          baseFileName = originalName.substring(0, lastDotIndex);
+        } else {
+          baseFileName = originalName;
+        }
+
+        const formData = new FormData();
+        formData.append("audio_file", file);
+
+        resultArea.value = "";
+        currentTextData = "";
+        currentJsonData = null;
+
+        toggleLoading(true);
+
+        try {
+          const response = await fetch("/api/transcribe", {
+            method: "POST",
+            body: formData,
+          });
+
+          const data = await response.json();
+
+          if (!response.ok) {
+            throw new Error(
+              data.error || "Transcription failed due to a server error.",
+            );
+          }
+
+          currentTextData = data.transcription;
+          currentJsonData = data.full_data;
+          resultArea.value = currentTextData;
+          downloadGroup.classList.remove("d-none");
+
+          setAlert("Transcription completed successfully.", "success");
+        } catch (error) {
+          setAlert(error.message, "danger");
+        } finally {
+          toggleLoading(false);
+        }
+      });
+    </script>
+  </body>
+</html>

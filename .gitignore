@@ -1,0 +1,13 @@
+.vscode/
+.idea/
+venv/
+env/
+.env
+pycache/
+uploads/*
+!uploads/.keep
+.DS_Store
+Thumbs.db
+project.md
+*.py[cod]
+*$py.class
